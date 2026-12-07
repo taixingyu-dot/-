@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>命运旅行抽奖机 - 免Key版</title>
+    <style>
+        body {
+            font-family: 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.15);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.2);
+            backdrop-filter: blur(10px);
+            width: 100%;
+            max-width: 600px;
+        }
+        h1 { margin-bottom: 5px; font-size: 26px; }
+        p.subtitle { opacity: 0.8; margin-bottom: 20px; font-size: 14px; }
+        #display {
+            font-size: 36px;
+            font-weight: bold;
+            height: 50px;
+            margin: 15px 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            color: #ffd700;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        button {
+            background: #ff4757;
+            color: white;
+            border: none;
+            padding: 12px 35px;
+            font-size: 18px;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.2s;
+            box-shadow: 0 4px 15px rgba(255, 71, 87, 0.4);
+            margin-bottom: 20px;
+        }
+        button:hover { transform: scale(1.05); background: #ff6b81; }
+        button:disabled { background: #95a5a6; cursor: not-allowed; transform: none; }
+        #info-panel {
+            display: none;
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.92);
+            color: #333;
+            border-radius: 15px;
+            padding: 15px;
+            text-align: left;
+            animation: fadeIn 0.5s ease-in-out;
+        }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .weather-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px dashed #ccc;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+        }
+        .weather-info h3 { margin: 0 0 5px 0; color: #2f3542; }
+        .weather-info p { margin: 0; font-size: 14px; color: #57606f; }
+        .temp { font-size: 28px; font-weight: bold; color: #ff4757; white-space: nowrap; }
+        #map-container {
+            width: 100%;
+            height: 280px;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #ddd;
+            background: #eef3f7;
+        }
+        #map-container iframe { width: 100%; height: 100%; border: none; }
+        .map-tip { font-size: 12px; color: #57606f; margin-top: 6px; text-align: center; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🌏 命运旅行抽奖机</h1>
+        <p class="subtitle">抽到哪，就去哪！查天气、看地图，说走就走！</p>
+        <div id="display">准备出发？</div>
+        <button id="btn-start" onclick="startLottery()">🎲 开启命运</button>
+        <div id="info-panel">
+            <div class="weather-box">
+                <div class="weather-info">
+                    <h3 id="w-city">城市</h3>
+                    <p id="w-desc">天气状况</p>
+                </div>
+                <div class="temp" id="w-temp">--°C</div>
+            </div>
+            <div id="map-container"></div>
+            <div class="map-tip">地图来源：OpenStreetMap（免费，无需 Key）</div>
+        </div>
+    </div>
+    <script>
+        // 每个景点内置精确经纬度，彻底告别 Key 与地名识别失败
+        const destinations = {
+            "北京·故宫":        { lat: 39.909, lng: 116.397 },
+            "上海·外滩":        { lat: 31.240, lng: 121.490 },
+            "成都·大熊猫":      { lat: 30.702, lng: 104.146 },
+            "重庆·洪崖洞":      { lat: 29.564, lng: 106.569 },
+            "西安·兵马俑":      { lat: 34.385, lng: 109.272 },
+            "杭州·西湖":        { lat: 30.246, lng: 120.155 },
+            "三亚·海边":        { lat: 18.247, lng: 109.508 },
+            "拉萨·布达拉宫":    { lat: 29.657, lng: 91.117 },
+            "大理·洱海":        { lat: 25.790, lng: 100.186 },
+            "丽江·古城":        { lat: 26.872, lng: 100.233 },
+            "新疆·喀纳斯":      { lat: 48.700, lng: 87.019 },
+            "西藏·林芝":        { lat: 29.654, lng: 94.362 },
+            "哈尔滨·冰雪大世界":{ lat: 45.770, lng: 126.594 },
+            "长沙·茶颜悦色":    { lat: 28.228, lng: 112.939 },
+            "厦门·鼓浪屿":      { lat: 24.446, lng: 118.065 },
+            "青岛·啤酒":        { lat: 36.067, lng: 120.383 },
+            "敦煌·莫高窟":      { lat: 40.142, lng: 94.809 },
+            "桂林·山水":        { lat: 25.274, lng: 110.290 },
+            "张家界·玻璃桥":    { lat: 29.325, lng: 110.479 },
+            "黄山·云海":        { lat: 30.130, lng: 118.168 }
+        };
+        const destNames = Object.keys(destinations);
+        let isRunning = false;
+
+        function startLottery() {
+            if (isRunning) return;
+            isRunning = true;
+            const btn = document.getElementById('btn-start');
+            const display = document.getElementById('display');
+            const infoPanel = document.getElementById('info-panel');
+            btn.disabled = true;
+            btn.innerText = "命运转盘旋转中...";
+            infoPanel.style.display = 'none';
+            display.style.color = "#ffd700";
+            let count = 0;
+            const totalTicks = 30;
+            const speed = 50;
+            const timer = setInterval(() => {
+                display.innerText = destNames[Math.floor(Math.random() * destNames.length)];
+                count++;
+                if (count > totalTicks - 5) {
+                    clearInterval(timer);
+                    const finalDest = destNames[Math.floor(Math.random() * destNames.length)];
+                    display.innerText = "📍 " + finalDest;
+                    display.style.color = "#7bed9f";
+                    btn.disabled = false;
+                    btn.innerText = "🔄 再抽一次";
+                    isRunning = false;
+                    fetchWeatherAndMap(finalDest);
+                }
+            }, speed);
+        }
+
+        function weatherText(code) {
+            if (code === 0) return "晴";
+            if (code === 1 || code === 2) return "多云";
+            if (code === 3) return "阴";
+            if (code === 45 || code === 48) return "雾";
+            if (code >= 51 && code <= 57) return "毛毛雨";
+            if (code >= 61 && code <= 67) return "雨";
+            if (code >= 71 && code <= 77) return "雪";
+            if (code >= 80 && code <= 82) return "阵雨";
+            if (code === 85 || code === 86) return "阵雪";
+            if (code >= 95) return "雷暴";
+            return "未知";
+        }
+
+        async function fetchWeatherAndMap(destFull) {
+            const infoPanel = document.getElementById('info-panel');
+            const mapContainer = document.getElementById('map-container');
+            const city = destFull.split('·')[0];
+            const pos = destinations[destFull];
+            const lat = pos.lat, lng = pos.lng;
+
+            const d = 0.12;
+            const bbox = [lng - d, lat - d, lng + d, lat + d].join(",");
+            mapContainer.innerHTML =
+                '<iframe src="https://www.openstreetmap.org/export/embed.html?bbox=' +
+                bbox + '&layer=mapnik&marker=' + lat + "," + lng + '" loading="lazy"></iframe>';
+
+            document.getElementById('w-city').innerText = city + " 实时天气";
+            document.getElementById('w-desc').innerText = "天气加载中...";
+            document.getElementById('w-temp').innerText = "--°C";
+            try {
+                const url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat +
+                    "&longitude=" + lng +
+                    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m" +
+                    "&timezone=Asia/Shanghai";
+                const resp = await fetch(url);
+                const data = await resp.json();
+                const c = data.current;
+                document.getElementById('w-desc').innerText =
+                    weatherText(c.weather_code) + " | 湿度" + c.relative_humidity_2m + "% | 风速" + c.wind_speed_10m + " km/h";
+                document.getElementById('w-temp').innerText = c.temperature_2m + "°C";
+            } catch (e) {
+                document.getElementById('w-desc').innerText = "网络请求失败，请刷新重试";
+            }
+            infoPanel.style.display = 'block';
+        }
+    </script>
+</body>
+</html>
